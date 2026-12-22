@@ -59,7 +59,7 @@ jobs:
         run: xcodebuild -version
 
       - id: ffmpeg-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ffmpeg-build/out/ios-arm64
           key: ffmpeg-ios-arm64-${{ env.FFMPEG_BUILD_REF }}
@@ -84,6 +84,13 @@ jobs:
           test -f out/ios-arm64/lib/libavcodec.a
           test -d out/ios-arm64/include
 
+      - name: Save FFmpeg cache
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ffmpeg-build/out/ios-arm64
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -104,11 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ../gradlew
-          extra_args=()
-          if [ -n "$CUSTOM_BUNDLE_ID" ]; then
-            extra_args+=("PRODUCT_BUNDLE_IDENTIFIER=$CUSTOM_BUNDLE_ID")
-          fi
-          xcodebuild \
+          set -- \
             -project iosApp.xcodeproj \
             -target iosApp \
             -configuration "$CONFIG" \
@@ -119,9 +122,11 @@ jobs:
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            "${extra_args[@]}" \
-            build
+            CODE_SIGNING_ALLOWED=NO
+          if [ -n "$CUSTOM_BUNDLE_ID" ]; then
+            set -- "$@" "PRODUCT_BUNDLE_IDENTIFIER=$CUSTOM_BUNDLE_ID"
+          fi
+          xcodebuild "$@" build
 
       - name: Package unsigned IPA
         working-directory: YMusicV4/iosApp
