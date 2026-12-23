@@ -88,7 +88,24 @@ jobs:
         working-directory: ffmpeg-build
         shell: bash
         run: |
-          brew install nasm automake autoconf libtool pkg-config meson ninja
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          export HOMEBREW_NO_INSTALL_CLEANUP=1
+          export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
+          missing=""
+          for pkg in nasm automake autoconf libtool pkg-config meson ninja; do
+            case "$pkg" in
+              libtool) command -v glibtoolize >/dev/null 2>&1 || missing="$missing $pkg" ;;
+              *) command -v "$pkg" >/dev/null 2>&1 || missing="$missing $pkg" ;;
+            esac
+          done
+          if [ -n "$missing" ]; then
+            echo "Installing missing Homebrew packages:$missing"
+            # shellcheck disable=SC2086
+            brew install $missing || brew link --overwrite $missing
+          else
+            echo "All FFmpeg build tools already installed."
+          fi
           scripts/build-ios.sh iphoneos
           test -f out/ios-arm64/lib/libavcodec.a
           test -d out/ios-arm64/include
